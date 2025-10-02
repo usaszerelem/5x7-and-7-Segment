@@ -1,0 +1,2667 @@
+﻿<!DOCTYPE html>
+
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta charset="utf-8" />
+    <title>Scrolling 5x7 Matrix Text</title>
+</head>
+<body>
+    <canvas id="myCanvas" width="1500" height="1000"></canvas>
+    <script>
+        const canvas = document.getElementById("myCanvas");
+        const ctx = canvas.getContext("2d");
+
+        class SevenSegment {
+            #init;
+
+           /*
+            Receives a JSON initialization object. This initial design can be improved by now working
+            with segments and sizes, instead specifying a rectangual area where the segements of a
+            certain size should be displayed. Also the current functionality is limited to displaying
+            numbers and colon symbol for a clock.
+
+            Definition:
+            segment - this is a rectangual area where the 7 LED segments are displayed
+
+            JSON properties that are expected:
+            @param {text} - Numbers and colon character combinations
+            @param {canvasX} - X coordinate on the canvas where to start the display
+            @param {canvasY} - Y coordinate on the canvas where to start the display
+            @param {segmentWidth} - Requested width of each segment
+            @param {segmentHeight} - Requested height of each segment
+            @param {showSkeleton} - Boolean whether LED skeletons should be drawn
+            @param {padding} - padding between segments
+            @param {colorEnabledFill} - LED color when enabled
+            @param {colorDisabledFill} - LED color when disabled
+            @param {colorEnabledFrame} - LED frame color when enabled
+            @param {colorDisabledFrame} - LED frame color when disabled
+            @param {colorBackground} - background color
+           */
+
+            constructor(json) {
+                if (json.hasOwnProperty('text') === false ||
+                    json.hasOwnProperty('canvasX') === false ||
+                    json.hasOwnProperty('canvasY') === false ||
+                    json.hasOwnProperty('segmentWidth') === false ||
+                    json.hasOwnProperty('segmentHeight') === false ||
+                    json.hasOwnProperty('showSkeleton') === false ||
+                    json.hasOwnProperty('padding') === false ||
+                    json.hasOwnProperty('colorEnabledFill') === false ||
+                    json.hasOwnProperty('colorDisabledFill') === false ||
+                    json.hasOwnProperty('colorEnabledFrame') === false ||
+                    json.hasOwnProperty('colorDisabledFrame') === false ||
+                    json.hasOwnProperty('colorBackground') === false) {
+                    throw "Invalid initialization arguments";
+                }
+
+                this.#init = json;
+            }
+
+            /*
+             Returns a JSON object containing the optimal dimensions of each segment based
+             on requested size.
+
+             @param {number} segmentWidth - Desired width of each segment
+             @return {JSON} width - Optimal segment width
+             @return {JSON} height - Optimal segment height
+             @return {JSON} paddng - Optimal padding size between segments
+            */
+
+            static getSegmentOptimalSize(segmentWidth) {
+                const dim = {
+                    width: segmentWidth,
+                    height: Helper.round(segmentWidth * 1.5),
+                    padding: Helper.round(segmentWidth / 8)
+                };
+
+                return dim;
+            }
+
+            /*
+             Each segment has 7 LED's withing it. They are numbered clockwise with the
+             middle LED being the 7th. This function returns a Boolean array containing
+             the 7 enabled/disabled state for each LED
+
+             @param {number} - number whose LED mask is requested for
+             @return {Boolean array} - containing 7 cells
+            */
+
+            static #getSegmentMask(number) {
+
+                const numMasks = [
+                    [   // 0
+                        true, true, true, true, true, true, false
+                    ],
+                    [   // 1
+                        false, true, true, false, false, false, false
+                    ],
+                    [   // 2
+                        true, true, false, true, true, false, true
+                    ],
+                    [   // 3
+                        true, true, true, true, false, false, true
+                    ],
+                    [   // 4
+                        false, true, true, false, false, true, true
+                    ],
+                    [   // 5
+                        true, false, true, true, false, true,true
+                    ],
+                    [   // 6
+                        true, false, true, true, true, true, true
+                    ],
+                    [   // 7
+                        true, true, true, false, false, false, false
+                    ],
+                    [   // 8
+                        true, true, true, true, true, true, true
+                    ],
+                    [   // 9
+                        true, true, true, true, false, true,true
+                    ],
+                ];
+
+                return (numMasks[number]);
+            }
+
+            /*
+             Start drawing the specified numbers
+            */
+
+            draw() {
+
+                try {
+                    let startX = this.#init.canvasX;
+
+                    // Note that this is the improvement opportunity mentioned in the 
+                    // constructor. This logic just keeps drawing numbers and it is
+                    // not currently possible to specify the UI real-estate area where
+                    // to draw.
+
+                    for (let idx = 0; idx < this.#init.text.length; idx++) {
+                        let mask = [];
+
+                        if (Helper.isValidNumber(this.#init.text[idx]) === true) {
+                            mask = SevenSegment.#getSegmentMask(this.#init.text[idx]);
+                            this.#drawSegments(startX, mask);
+                        } else if (this.#init.text[idx] === ':') {
+                            this.#drawColon(startX, true);
+                        }
+                        else if (this.#init.text[idx] === ' ') {
+                            this.#drawColon(startX, false);
+                        }
+
+                        startX += this.#init.segmentWidth;
+                        startX += this.#init.padding;
+                    }
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+
+            /*
+             Private function that draws a colon in the specified color
+
+              @param {number} - startX, coordinate where to start drawing the colon
+              @param {Boolean} - Whether to draw the colon enabled to disabled
+            */
+            #drawColon(startX, isEnabled) {
+                const colonColor = (isEnabled === true) ? this.#init.colorEnabledFill : this.#init.colorDisabledFill;
+
+                Helper.clearRect(startX, this.#init.canvasY, this.#init.segmentWidth, this.#init.segmentHeight);
+
+                const radius = Math.floor(this.#init.segmentHeight / 14);
+                startX += Helper.round(this.#init.segmentWidth / 2);
+
+                let Y = Helper.round(this.#init.canvasY + (this.#init.segmentHeight / 2) - ((this.#init.segmentHeight / 2) * 0.25));
+                Helper.drawDot(startX, Y, radius, colonColor);
+
+                Y = Helper.round(this.#init.canvasY + (this.#init.segmentHeight / 2) + ((this.#init.segmentHeight / 2) * 0.25));
+                Helper.drawDot(startX, Y, radius, colonColor);
+            }
+
+            /*
+             This function retrieves the polygon coordinates for the specified LED in the segment.
+             LED's are numbered 1 - 7 in a clockwise position starting with the top.
+
+             @param {number} - ledNumber, Specific LED in the segment whose coordinate polygon points are requested
+             @param {number} - startX, X coordinate starting point for the polygons
+             @param {number} - startY, Y coordinate starting point for the polygons
+             @param {number} - ledThinSize, width of the LED at it's thinnest point.
+             @param {number} - ledLengthHorizontal, LED's horizontal length
+             @param {number} - ledLengthVertical, LED's vertical length
+             @return {array of x,y points} - Polygon to draw the LED
+            */
+
+            #getSegmentPoints(ledNumber, startX, startY, ledThinSize, ledLengthHorizontal, ledLengthVertical) {
+                let points;
+
+                switch (ledNumber) {
+                    case 0:
+                        points = this.#horizontalSegmentPoints(
+                            Helper.round(startX + (ledThinSize / 2)),
+                            startY,
+                            ledLengthHorizontal,
+                            ledThinSize
+                        );
+                        break;
+
+                    case 1:
+                        points = this.#verticalSegmentPoints(
+                            startX + this.#init.segmentWidth - ledThinSize,
+                            Helper.round(startY + (ledThinSize / 2)),
+                            ledThinSize,
+                            ledLengthVertical
+                        );
+                        break;
+
+                    case 2:
+                        points = this.#verticalSegmentPoints(
+                            startX + this.#init.segmentWidth - ledThinSize,
+                            Helper.round(startY + (this.#init.segmentHeight / 2)),
+                            ledThinSize,
+                            ledLengthVertical
+                        );
+                        break;
+
+                    case 3:
+                        points = this.#horizontalSegmentPoints(
+                            Helper.round(startX + (ledThinSize / 2)),
+                            startY + this.#init.segmentHeight - ledThinSize,
+                            ledLengthHorizontal,
+                            ledThinSize
+                        );
+                        break;
+
+                    case 4:
+                        points = this.#verticalSegmentPoints(
+                            startX,
+                            Helper.round(startY + (this.#init.segmentHeight / 2)),
+                            ledThinSize,
+                            ledLengthVertical
+                        );
+                        break;
+
+                    case 5:
+                        points = this.#verticalSegmentPoints(
+                            startX,
+                            Helper.round(startY + (ledThinSize / 2)),
+                            ledThinSize,
+                            ledLengthVertical
+                        );
+                        break;
+
+                    case 6:
+                        points = this.#horizontalSegmentPoints(
+                            Helper.round(startX + (ledThinSize / 2)),
+                            Helper.round(startY + (this.#init.segmentHeight / 2) - (ledThinSize / 2)),
+                            ledLengthHorizontal,
+                            ledThinSize
+                        );
+                        break;
+
+                    default:
+                        throw new Error("Internal Error");
+                        break;
+                }
+
+                return points;
+            }
+
+            /*
+             Private function to draw a polygon using the specific pen and fill color
+
+             @param {points} - array of x/y coordinates for polygon drawing
+             @param {penColor} - Color for polygon lines
+             @param {fillColor} - Color to fill the polygon with
+            */
+            #drawPolygon(points, penColor, fillColor) {
+
+                if (penColor != undefined) {
+                    ctx.strokeStyle = penColor;
+                } else {
+                    ctx.strokeStyle = 'black';
+                }
+
+                if (fillColor != undefined) {
+                    ctx.fillStyle = fillColor;
+                } else {
+                    ctx.fillStyle = 'white';
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, points[0].y);
+
+                for (let i = 1; i < points.length; i++) {
+                    ctx.lineTo(points[i].x, points[i].y);
+                }
+
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            /*
+             Private function that creates an array of x,y coordinated for drawing a horizontal LED
+
+             @param {startX} - starting X coordinate for the drawing
+             @param {startY} - starting Y coordinate for the drawing
+             @param {length} - length of the LED
+             @param {height} - height of the LED
+             @return {array} - x,y coordinates for the polygon
+            */
+            #horizontalSegmentPoints(startX, startY, length, height) {
+
+                const points = [];
+                const half = Helper.round(height / 2);
+
+                Helper.pushPoint(points, startX, startY + half);
+                Helper.pushPoint(points, startX + half, startY);
+                Helper.pushPoint(points, startX + length - half, startY);
+                Helper.pushPoint(points, startX + length, startY + half);
+                Helper.pushPoint(points, startX + length - half, startY + height);
+                Helper.pushPoint(points, startX + half, startY + height);
+                Helper.pushPoint(points, startX, startY + half);
+
+                return points;
+            }
+
+            /*
+             Private function that creates an array of x,y coordinated for drawing a vertical LED
+
+             @param {startX} - starting X coordinate for the drawing
+             @param {startY} - starting Y coordinate for the drawing
+             @param {length} - length of the LED
+             @param {height} - height of the LED
+             @return {array} - x,y coordinates for the polygon
+            */
+            #verticalSegmentPoints(startX, startY, width, height) {
+                const points = [];
+                const half = Helper.round(width / 2);
+
+                Helper.pushPoint(points, startX + half, startY);
+                Helper.pushPoint(points, startX + width, startY + half);
+                Helper.pushPoint(points, startX + width, startY + height - half);
+                Helper.pushPoint(points, startX + width - half, startY + height);
+                Helper.pushPoint(points, startX, startY + height - half);
+                Helper.pushPoint(points, startX, startY + half);
+                Helper.pushPoint(points, startX + half, startY);
+
+                return points;
+            }
+
+            /*
+             Private function that draws all the 7 LEDs in a segment.
+
+             @param {startX} - Starting X coordinate where to start the drawing
+             @param {numMask} - Boolean array that tells whether an LED is enabled or not
+            */
+            #drawSegments(startX, numMask) {
+                Helper.clearRect(startX, this.#init.canvasY, this.#init.segmentWidth, this.#init.segmentHeight, this.#init.colorBackground);
+
+                const ledThinSize = Math.floor(this.#init.segmentWidth / 7);
+                const ledLengthHorizontal = this.#init.segmentWidth - ledThinSize;
+                const ledLengthVertical = Helper.round((this.#init.segmentHeight / 2) - (ledThinSize / 2));
+
+                for (let ledNumber = 0; ledNumber < 7; ledNumber++) {
+                    let points = this.#getSegmentPoints(ledNumber, startX, this.#init.canvasY, ledThinSize, ledLengthHorizontal, ledLengthVertical);
+
+                    // If LED should be enabled draw it with enabled colors
+                    if (numMask[ledNumber] === true) {
+                        this.#drawPolygon(points, this.#init.colorEnabledFrame, this.#init.colorEnabledFill);
+                    } else if (this.#init.showSkeleton === true) {
+                        this.#drawPolygon(points, this.#init.colorDisabledFrame, this.#init.colorDisabledFill);
+                    }
+                }
+            }
+        }
+
+        /*
+        JavaScript class that draws a clock using a 7 segment display
+        */
+        class SevenSegmentClock {
+            #init;
+
+            /*
+             Receives a JSON initialization object. This initial design can be improved by now working
+             with segments and sizes, instead specifying a rectangual area where the segements of a
+             certain size should be displayed. Also the current functionality is limited to displaying
+             numbers and colon symbol for a clock.
+
+             Definition:
+             segment - this is a rectangual area where the 7 LED segments are displayed
+
+             JSON properties that are expected:
+             @param {text} - Numbers and colon character combinations
+             @param {canvasX} - X coordinate on the canvas where to start the display
+             @param {canvasY} - Y coordinate on the canvas where to start the display
+             @param {segmentWidth} - Requested width of each segment
+             @param {segmentHeight} - Requested height of each segment
+             @param {showSkeleton} - Boolean whether LED skeletons should be drawn
+             @param {padding} - padding between segments
+             @param {colorEnabledFill} - LED color when enabled
+             @param {colorDisabledFill} - LED color when disabled
+             @param {colorEnabledFrame} - LED frame color when enabled
+             @param {colorDisabledFrame} - LED frame color when disabled
+             @param {colorBackground} - background color
+            */
+            constructor(json) {
+                if (json.hasOwnProperty('text') === false ||
+                    json.hasOwnProperty('canvasX') === false ||
+                    json.hasOwnProperty('canvasY') === false ||
+                    json.hasOwnProperty('segmentWidth') === false ||
+                    json.hasOwnProperty('segmentHeight') === false ||
+                    json.hasOwnProperty('showSkeleton') === false ||
+                    json.hasOwnProperty('padding') === false ||
+                    json.hasOwnProperty('colorEnabledFill') === false ||
+                    json.hasOwnProperty('colorDisabledFill') === false ||
+                    json.hasOwnProperty('colorEnabledFrame') === false ||
+                    json.hasOwnProperty('colorDisabledFrame') === false ||
+                    json.hasOwnProperty('colorBackground') === false) {
+                    throw "Invalid initialization arguments";
+                }
+
+                this.#init = json;
+            }
+
+            /*
+             Draws a clock based on the current time
+            */
+            draw() {
+                let clockString = [];
+
+                const today = new Date();
+                const hour = today.getHours();
+                const minute = today.getMinutes();
+                const second = today.getSeconds();
+
+                const colonBlink = (second % 2) ? true : false;
+
+                let digit1 = Math.floor(hour / 10);
+                let digit2 = hour % 10;
+
+                clockString[0] = digit1;
+                clockString[1] = digit2;
+                clockString[2] = colonBlink ? ':' : ' ';
+
+                digit1 = Math.floor(minute / 10);
+                digit2 = minute % 10;
+
+                clockString[3] = digit1;
+                clockString[4] = digit2;
+                clockString[5] = colonBlink ? ':' : ' ';
+
+                digit1 = Math.floor(second / 10);
+                digit2 = second % 10;
+
+                clockString[6] = digit1;
+                clockString[7] = digit2;
+
+                this.#init.text = clockString;
+                let syms = new SevenSegment(this.#init);
+
+                syms.draw();
+            }
+        }
+
+        /*
+         JavaScript helper class to specify unique symbols that can be displayed
+         with the FiveBySevenMatrix class.
+        */
+        class FiveBySevenMatrixSymbols {
+            // Private Fields
+            static #_ARROWUPTHICK = 0;
+            static #_ARROWDOWNTHICK = 1;
+            static #_ARROWUPTHIN = 2;
+            static #_ARROWDOWNTHIN = 3;
+            static #_ARROWUPLEFT = 4;
+            static #_ARROWUPRIGHT = 5;
+            static #_ARROWDOWNLEFT = 6;
+            static #_ARROWDOWNRIGHT = 7;
+            static #_POUND = 8;
+            static #_YEN = 9;
+            static #_EURO = 10;
+            static #_DEGREE = 11;
+            static #_SPLAT = 12;
+            static #_AIRPLANEUP = 13;
+            static #_AIRPLANEDOWN = 14;
+            static #_DO_NOT_USE_HIGHER = 32;
+
+            // Accessors for "get" functions only (no "set" functions)
+            static get ARROWUPTHICK() { return Number(this.#_ARROWUPTHICK); }
+            static get ARROWDOWNTHICK() { return Number(this.#_ARROWDOWNTHICK); }
+            static get ARROWUPTHIN() { return Number(this.#_ARROWUPTHIN); }
+            static get ARROWDOWNTHIN() { return Number(this.#_ARROWDOWNTHIN); }
+            static get ARROWUPLEFT() { return Number(this.#_ARROWUPLEFT); }
+            static get ARROWUPRIGHT() { return Number(this.#_ARROWUPRIGHT); }
+            static get ARROWDOWNLEFT() { return Number(this.#_ARROWDOWNLEFT); }
+            static get ARROWDOWNRIGHT() { return Number(this.#_ARROWDOWNRIGHT); }
+            static get POUND() { return Number(this.#_POUND); }
+            static get YEN() { return Number(this.#_YEN); }
+            static get EURO() { return Number(this.#_EURO); }
+            static get DEGREE() { return Number(this.#_DEGREE); }
+            static get SPLAT() { return Number(this.#_SPLAT); }
+            static get AIRPLANEUP() { return Number(this.#_AIRPLANEUP); }
+            static get AIRPLANEDOWN() { return Number(this.#_AIRPLANEDOWN); }
+        }
+
+        /*
+         JavaScript class that displays ascii and special characters
+        */
+        class FiveBySevenMatrix {
+            #init = {};
+            #numColumnsInSegment;
+            #numRowsInSegment;
+            #numColumnsInDisplayArea;
+            #numPaddingsBetweenSegements;
+            #numPaddingsBetweenSegementsWidth;
+            #segmentHeight;
+            #segmentWidth;
+            #ledWidth;
+            #numColumnsInText;
+            #textWidthWithPadding;
+
+            constructor(jsonInit) {
+                this.#validateFiveBySevenJson(jsonInit);
+
+                // Precalculate frequently used values
+                this.#init = jsonInit;
+                this.#numColumnsInSegment = 5;
+                this.#numRowsInSegment = 7;
+                this.#ledWidth = this.#init.diameter + this.#init.padding;
+                this.#precalculateTextValues();
+            }
+
+            /*
+             Private method, poor man's validation of provided initialization values
+            */
+            #validateFiveBySevenJson(json) {
+                if (json.hasOwnProperty('text') === false ||
+                    json.hasOwnProperty('canvasX') === false ||
+                    json.hasOwnProperty('canvasY') === false ||
+                    json.hasOwnProperty('displayAreaWidth') === false ||
+                    json.hasOwnProperty('diameter') === false ||
+                    json.hasOwnProperty('showSkeleton') === false ||
+                    json.hasOwnProperty('padding') === false ||
+                    json.hasOwnProperty('columnsToSkipFromStart') === false ||
+                    json.hasOwnProperty('colorEnabledFill') === false ||
+                    json.hasOwnProperty('colorDisabledFill') === false ||
+                    json.hasOwnProperty('colorBackground') === false) {
+                    throw "Invalid initialization arguments";
+                }
+            }
+
+            /*
+             Private method that precalculates frequently used values for optimiation purposes.
+            */
+            #precalculateTextValues() {
+                this.#numPaddingsBetweenSegements = this.#init.text.length - 1;
+                this.#numPaddingsBetweenSegementsWidth = this.#numPaddingsBetweenSegements * this.#init.padding;
+                this.#numColumnsInDisplayArea = Math.floor(this.#init.displayAreaWidth / this.#ledWidth);
+
+                this.#numColumnsInText = this.#init.text.length * this.#numColumnsInSegment;
+                this.#segmentHeight = this.#numRowsInSegment * this.#ledWidth;
+                this.#segmentWidth = this.#numColumnsInSegment * this.#ledWidth;
+
+                this.#textWidthWithPadding = (this.#segmentWidth * this.#init.text.length) + this.#numPaddingsBetweenSegementsWidth;
+            }
+
+            /*
+             Private method for retrieving masks for each LED in the segment to display non-ASCII characters.
+             Specifically those special characters exposed in the FiveBySevenMatrixSymbols class.
+
+             @param {sym} - One of the characters from FiveBySevenMatrixSymbols class
+             @return {array} - Boolean 5x7 arrach indicating which LEDs to enable
+            */
+            #getNonAsciiCharMap(sym) {
+                let mask = [];
+
+                switch (sym) {
+                    case FiveBySevenMatrixSymbols.ARROWUPTHICK:
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, true, true, true, false],
+                            [true, true, true, true, true],
+                            [false, true, true, true, false],
+                            [false, true, true, true, false],
+                            [false, true, true, true, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWDOWNTHICK:
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, true, true, true, false],
+                            [false, true, true, true, false],
+                            [false, true, true, true, false],
+                            [true, true, true, true, true],
+                            [false, true, true, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWUPTHIN:
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, true, true, true, false],
+                            [true, false, true, false, true],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWDOWNTHIN:
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [true, false, true, false, true],
+                            [false, true, true, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWUPLEFT:
+                        mask = [
+                            [true, true, true, true, false],
+                            [true, true, false, false, false],
+                            [true, false, true, false, false],
+                            [true, false, false, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWUPRIGHT:
+                        mask = [
+                            [false, true, true, true, true],
+                            [false, false, false, true, true],
+                            [false, false, true, false, true],
+                            [false, true, false, false, true],
+                            [true, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWDOWNLEFT:
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, true],
+                            [true, false, false, true, false],
+                            [true, false, true, false, false],
+                            [true, true, false, false, false],
+                            [true, true, true, true, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.ARROWDOWNRIGHT:
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, false, false, true],
+                            [false, false, true, false, true],
+                            [false, false, false, true, true],
+                            [false, true, true, true, true]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.POUND:
+                        mask = [
+                            [false, false, true, true, false],
+                            [false, true, false, false, true],
+                            [false, true, false, false, false],
+                            [true, true, true, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [true, true, true, true, true]];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.YEN:
+                        mask = [
+                            [true, false, false, false, true],
+                            [false, true, false, true, false],
+                            [true, true, true, true, true],
+                            [false, false, true, false, false],
+                            [true, true, true, true, true],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.EURO:
+                        mask = [
+                            [false, false, true, true, true],
+                            [false, true, false, false, false],
+                            [true, true, true, true, false],
+                            [false, true, false, false, false],
+                            [true, true, true, true, false],
+                            [false, true, false, false, false],
+                            [false, false, true, true, true]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.DEGREE:
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, true, false, true, false],
+                            [false, true, true, true, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.SPLAT:
+                        mask = [
+                            [false, false, false, false, false],
+                            [true, false, true, false, true],
+                            [false, true, true, true, false],
+                            [true, true, true, true, true],
+                            [false, true, true, true, false],
+                            [true, false, true, false, true],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.AIRPLANEUP:
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false],
+                            [true, true, true, true, true],
+                            [true, false, true, false, true],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case FiveBySevenMatrixSymbols.AIRPLANEDOWN:
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, false, true, false, false],
+                            [true, false, true, false, true],
+                            [true, true, true, true, true],
+                            [false, true, true, true, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    default:
+                        throw new Error("Unknown symbol: " + sym);
+                        break;
+                }
+
+                return mask;
+            }
+
+            /*
+             Private method for retrieving masks for each LED in the segment to display ASCII characters.
+
+             @param {sym} - An ASCII character
+             @return {array} - Boolean 5x7 arrach indicating which LEDs to enable
+            */
+            #getAsciiCharMap(sym) {
+                let mask = [];
+
+                switch (sym) {
+                    case ' ':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '!':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case '"':
+                        mask = [
+                            [false, true, false, true, false],
+                            [false, true, false, true, false],
+                            [false, true, false, true, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '#':
+                        mask = [
+                            [false, true, false, true, false],
+                            [false, true, false, true, false],
+                            [true, true, true, true, true],
+                            [false, true, false, true, false],
+                            [true, true, true, true, true],
+                            [false, true, false, true, false],
+                            [false, true, false, true, false]
+                        ];
+                        break;
+
+                    case '$':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, true, true, true, true],
+                            [true, false, true, false, false],
+                            [false, true, true, true, false],
+                            [false, false, true, false, true],
+                            [true, true, true, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case '%':
+                        mask = [
+                            [true, true, false, false, false],
+                            [true, true, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, true, true],
+                            [false, false, false, true, true]
+                        ];
+                        break;
+
+                    case '&':
+                        mask = [
+                            [false, true, true, false, false],
+                            [true, false, false, true, false],
+                            [true, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, true, false, true],
+                            [true, false, false, true, false],
+                            [false, true, true, false, true]
+                        ];
+                        break;
+
+                    case '\'':
+                        mask = [
+                            [false, false, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '(':
+                        mask = [
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false]
+                        ];
+                        break;
+
+                    case ')':
+                        mask = [
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false]
+                        ];
+                        break;
+
+                    case '*':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, true, false, false],
+                            [true, false, true, false, true],
+                            [false, true, true, true, false],
+                            [true, false, true, false, true],
+                            [false, false, true, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '+':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [true, true, true, true, true],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case ',':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false]
+                        ];
+                        break;
+
+                    case '-':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, true, true, true],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '.':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, true, true, false, false]
+                        ];
+                        break;
+
+                    case '/':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '0':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, true, true],
+                            [true, false, true, false, true],
+                            [true, true, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '1':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '2':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case '3':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [false, false, false, false, true],
+                            [false, false, true, true, false],
+                            [false, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '4':
+                        mask = [
+                            [false, false, false, true, false],
+                            [false, false, true, true, false],
+                            [false, true, false, true, false],
+                            [true, false, false, true, false],
+                            [true, true, true, true, true],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false]
+                        ];
+                        break;
+
+                    case '5':
+                        mask = [
+                            [true, true, true, true, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, false, true],
+                            [true, true, true, true, false]
+                        ];
+                        break;
+
+                    case '6':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '7':
+                        mask = [
+                            [true, true, true, true, true],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false]
+                        ];
+                        break;
+
+                    case '8':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '9':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, true],
+                            [false, false, false, false, true],
+                            [false, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case ':':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, true, true, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, true, true, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case ';':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, true, true, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false]
+                        ];
+                        break;
+
+                    case '<':
+                        mask = [
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false]
+                        ];
+                        break;
+
+                    case '=':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, true, true, true],
+                            [true, true, true, true, true],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '>':
+                        mask = [
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false]
+                        ];
+                        break;
+
+                    case '?':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, false, false, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case '@':
+                        mask = [
+                            [false, false, false, false, false],
+                            [true, true, true, true, false],
+                            [false, false, false, false, true],
+                            [false, true, true, false, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'A':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'B':
+                        mask = [
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'C':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'D':
+                        mask = [
+                            [true, true, true, false, false],
+                            [true, false, false, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, true, false],
+                            [true, true, true, false, false]
+                        ];
+                        break;
+
+                    case 'E':
+                        mask = [
+                            [true, true, true, true, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case 'F':
+                        mask = [
+                            [true, true, true, true, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false]
+                        ];
+                        break;
+
+                    case 'G':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, false],
+                            [true, false, true, true, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, true]
+                        ];
+                        break;
+
+                    case 'H':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'I':
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'J':
+                        mask = [
+                            [false, false, true, true, true],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [true, false, false, true, false],
+                            [false, true, true, false, false]
+                        ];
+                        break;
+
+                    case 'K':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, true, false],
+                            [true, false, true, false, false],
+                            [true, true, false, false, false],
+                            [true, false, true, false, false],
+                            [true, false, false, true, false],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'L':
+                        mask = [
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case 'M':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, true, false, true, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'N':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, false, false, true],
+                            [true, false, true, false, true],
+                            [true, false, false, true, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'O':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'P':
+                        mask = [
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false]
+                        ];
+                        break;
+
+                    case 'Q':
+                        mask = [
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, true, false, true],
+                            [true, false, false, true, false],
+                            [false, true, true, false, true]
+                        ];
+                        break;
+
+                    case 'R':
+                        mask = [
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, true, true, true, false],
+                            [true, false, true, false, false],
+                            [true, false, false, true, false],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'S':
+                        mask = [
+                            [false, true, true, true, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, true, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, false, true],
+                            [true, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'T':
+                        mask = [
+                            [true, true, true, true, true],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'U':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'V':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, false, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'W':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [true, true, false, true, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'X':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'Y':
+                        mask = [
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, false, true, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'Z':
+                        mask = [
+                            [true, true, true, true, true],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case '[':
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '\\':
+                        mask = [
+                            [false, false, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, false, false, false],
+                            [false, false, true, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case ']':
+                        mask = [
+                            [false, true, true, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case '^':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, true, false, true, false],
+                            [true, false, false, false, true],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case '_':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case '`':
+                        mask = [
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    case 'a':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, false],
+                            [false, false, false, false, true],
+                            [false, true, true, true, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, true]
+                        ];
+                        break;
+
+                    case 'b':
+                        mask = [
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, true, true, false],
+                            [true, true, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'c':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, false],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'd':
+                        mask = [
+                            [false, false, false, false, true],
+                            [false, false, false, false, true],
+                            [false, true, true, false, true],
+                            [true, false, false, true, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'e':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, true, true, true, true],
+                            [true, false, false, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'f':
+                        mask = [
+                            [false, false, false, true, false],
+                            [false, false, true, false, true],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'g':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, true],
+                            [false, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'h':
+                        mask = [
+                            [true, false, false, false, false],
+                            [true, false, false, false, false],
+                            [true, false, true, true, false],
+                            [true, true, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'i':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'j':
+                        mask = [
+                            [false, false, false, true, false],
+                            [false, false, false, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [true, false, false, true, false],
+                            [false, true, true, false, false]
+                        ];
+                        break;
+
+                    case 'k':
+                        mask = [
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, true],
+                            [false, true, false, true, false],
+                            [false, true, true, false, false],
+                            [false, true, false, true, false],
+                            [false, true, false, false, true]
+                        ];
+                        break;
+
+                    case 'l':
+                        mask = [
+                            [false, true, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'm':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, false, true, false],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true]
+                        ];
+                        break;
+
+                    case 'n':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, true, true, false],
+                            [true, true, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'o':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, false]
+                        ];
+                        break;
+
+                    case 'p':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, true, true, false],
+                            [true, false, false, false, true],
+                            [true, true, true, true, false],
+                            [true, false, false, false, false],
+                            [true, false, false, false, false]
+                        ];
+                        break;
+
+                    case 'q':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, true],
+                            [true, false, false, false, true],
+                            [false, true, true, true, true],
+                            [false, false, false, false, true],
+                            [false, false, false, false, true]
+                        ];
+                        break;
+
+                    case 'r':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, false, true, true],
+                            [false, true, true, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false]
+                        ];
+                        break;
+
+                    case 's':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, true, true, true, true],
+                            [true, false, false, false, false],
+                            [false, true, true, true, false],
+                            [false, false, false, false, true],
+                            [true, true, true, true, false]
+                        ];
+                        break;
+
+                    case 't':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, true, false, false, false],
+                            [true, true, true, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'u':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, true, true],
+                            [false, true, true, false, true]
+                        ];
+                        break;
+
+                    case 'v':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [false, true, false, true, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case 'w':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, false, false, true],
+                            [true, false, false, false, true],
+                            [true, false, true, false, true],
+                            [true, false, true, false, true],
+                            [false, true, false, true, false]
+                        ];
+                        break;
+
+                    case 'x':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, false, false, true],
+                            [false, false, true, true, false],
+                            [false, false, true, false, false],
+                            [false, true, true, false, false],
+                            [true, false, false, true, true]
+                        ];
+                        break;
+
+                    case 'y':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, false, false, false, true],
+                            [false, true, false, false, true],
+                            [false, false, true, true, false],
+                            [false, false, true, false, false],
+                            [true, true, false, false, false]
+                        ];
+                        break;
+
+                    case 'z':
+                        mask = [
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [true, true, true, true, true],
+                            [false, false, false, true, false],
+                            [false, false, true, false, false],
+                            [false, true, false, false, false],
+                            [true, true, true, true, true]
+                        ];
+                        break;
+
+                    case '{':
+                        mask = [
+                            [false, false, true, true, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [true, false, false, false, false],
+                            [false, true, false, false, false],
+                            [false, true, false, false, false],
+                            [false, false, true, true, false]
+                        ];
+                        break;
+
+                    case '|':
+                        mask = [
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false],
+                            [false, false, true, false, false]
+                        ];
+                        break;
+
+                    case '}':
+                        mask = [
+                            [false, true, true, false, false],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, false, false, false, true],
+                            [false, false, false, true, false],
+                            [false, false, false, true, false],
+                            [false, true, true, false, false]
+                        ];
+                        break;
+
+                    case '~':
+                        mask = [
+                            [false, false, false, false, true],
+                            [false, true, true, true, false],
+                            [true, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false],
+                            [false, false, false, false, false]
+                        ];
+                        break;
+
+                    default:
+                        throw new Error("Unknown symbol: " + sym);
+                        break;
+                }
+
+                return mask;
+            }
+
+            /*
+             Returns the coordinates for each led in a segment where the 'x' coordinate
+             is based on the startX position
+
+             @param {startX} - X coordinate for the starting point of the segment.
+             @return {array} - array of x,y for each LED in the 5x7 matrix
+            */
+            #getSegmentPoints(startX) {
+                const halfPadding = this.#init.padding / 2;
+                const radius = this.#init.diameter / 2;
+                const ledWidth = this.#init.diameter + this.#init.padding;
+                const points = [];
+
+                startX += radius;
+                const startY = this.#init.canvasY + radius;
+
+                for (let row = 0; row < 7; row++) {
+                    for (let col = 0; col < 5; col++) {
+                        const x = startX + halfPadding + (ledWidth * col);
+                        const y = startY + halfPadding + (ledWidth * row);
+
+                        Helper.pushPoint(points, x, y);
+                    }
+                }
+
+                return points;
+            }
+
+            /*
+             Private method that draws one 5x7 LED matrix. A 5x7 matrix consists of 5 columns and 7 rows.
+             The rows should always be drawn and sometime certain number of columns from the beginning should
+             be skipped if text is to be scrolled.
+             Sometime columns from the end should be skipped if there isn't sufficient space to display all
+             characters.
+
+             @param {startX} - X coordinate where drawing should start
+             @param {mask} - Array of 5x7 boolean values that indicates whether an LED should be enabled
+             @param {columnsToSkipFromStart} - Number of columns in the segment to skip from the start, if any.
+             @param {columnsToSkipFromEnd} - Number of columns in the segment to skip from the end, if any.
+            */
+            #draw5by7matrix(startX, mask, columnsToSkipFromStart, columnsToSkipFromEnd) {
+                const maxColumn = this.#numColumnsInSegment - (columnsToSkipFromStart + columnsToSkipFromEnd);
+
+                if (maxColumn === 0) {
+                    return; // no columns to draw
+                }
+
+                const radius = Math.floor(this.#init.diameter / 2);
+
+                // Returns the coordinates for each led in a segment where the 'x' coordinate
+                // is based on the startX position
+                const points = this.#getSegmentPoints(startX, radius, this.#init.padding);
+
+                // Each segment row needs to be processed
+                for (let row = 0; row < this.#numRowsInSegment; row++) {
+                    for (let col = 0; col < maxColumn; col++) {
+                        // Check if the LED in the segment at row/col is enabled.
+                        // Consider if there are LEDs to skip from the start.
+                        const isEnabled = mask[row][col + columnsToSkipFromStart];
+
+                        // Get the index into the array corresponding to the LED
+                        // to display. Compensae if LEDs should be skipped from start
+                        const ptIdx = (this.#numColumnsInSegment * row) + col + columnsToSkipFromStart;
+
+                        // These are the LED's coordinates for one segment
+                        const pt = points[ptIdx];
+
+                        // Adjust 'x' if columns should be skipped
+                        pt.x -= (columnsToSkipFromStart * this.#ledWidth);
+
+                        if (isEnabled === true) {
+                            Helper.drawDot(pt.x, pt.y, radius, this.#init.colorEnabledFill);
+                        } else if (this.#init.showSkeleton === true) {
+                            Helper.drawDot(pt.x, pt.y, radius, this.#init.colorDisabledFill);
+                        }
+                    }
+                }
+            }
+
+            /*
+             Private method that updates internal variable on how many columns should be
+             skipped from the start in the next iteration. This is called before the object
+             is serialized to a JSON object.
+            */
+            #calculateColumnsToSkip(text) {
+                // If columns needed to dislay the text is more than columns
+                // that fit in the display area, then text needs to be scrolled.
+
+                if (this.#numColumnsInText > this.#numColumnsInDisplayArea) {
+                    this.#init.columnsToSkipFromStart++;
+
+                    if (this.#init.columnsToSkipFromStart > this.#numColumnsInText) {
+                        this.#init.columnsToSkipFromStart = 0;
+                    }
+                }
+            }
+
+            /*
+             Private method that returns the actual characters to display. This can be different
+             from the requested text to be displayed as we might be scrolling and the remainder
+             list of characters need to be padded with spaces.
+
+             @return {array} - characters to display
+            */
+            #getCharsToDisplay() {
+                const textLength = this.#init.text.length;
+                let padLength = 0;
+
+                if (this.#numColumnsInText > this.#numColumnsInDisplayArea) {
+                    padLength = Math.ceil((this.#numColumnsInText - this.#numColumnsInDisplayArea) / this.#numColumnsInSegment);
+                }
+
+                let arrayOfCharsToDisplay = new Array(textLength + padLength);
+
+                for (let i = 0; i < textLength; i++) {
+                    arrayOfCharsToDisplay[i] = this.#init.text[i];
+                }
+
+                for (let i = textLength; i < (textLength + padLength); i++) {
+                    arrayOfCharsToDisplay[i] = ' ';
+                }
+
+                return arrayOfCharsToDisplay;
+            }
+
+            /*
+             Public method for drawing a text. Optionally a new text can be specified and this is
+             the case when the current date/time is shown.
+
+             @param {newText} - Optionally new text to be displayed
+            */
+            drawSymbols(newText) {
+                try {
+                    // If 'newText' was provided, then a time is being displayed
+                    // This FiveBySevenMatrix class is wrapped by FiveBySevenMatrixClock
+                    // class. In this case we also need to reset precalculated values.
+
+                    if (newText !== undefined) {
+                        this.#init.text = newText;
+                        this.#precalculateTextValues();
+                    }
+
+                    const charsToSkip = Math.trunc(this.#init.columnsToSkipFromStart / this.#numColumnsInSegment);
+                    let columnsToSkipFromStart = this.#init.columnsToSkipFromStart % this.#numColumnsInSegment;
+
+                    Helper.clearRect(
+                        this.#init.canvasX,
+                        this.#init.canvasY,
+                        this.#init.displayAreaWidth,
+                        this.#segmentHeight,
+                        this.#init.colorBackground
+                    );
+
+                    let startX = this.#init.canvasX;
+                    const symbols = this.#getCharsToDisplay();
+
+                    for (let idx = charsToSkip; idx < symbols.length; idx++) {
+                        // Calculate if there are any number of columns to be skipped
+                        // and whether this should be towards the beginning or towards
+                        // the end of the segment.
+
+                        let remainingWidth = this.#init.displayAreaWidth - startX + this.#init.canvasX;
+
+                        // It only makes sense to display something if there is
+                        // remaining UI real estate space left
+
+                        if (remainingWidth <= 0) {
+                            break;
+                        }
+
+                        let mask = [];
+
+                        if (symbols[idx] >= ' ' && symbols[idx] <= '~') {
+                            mask = this.#getAsciiCharMap(symbols[idx]);
+                        } else {
+                            mask = this.#getNonAsciiCharMap(symbols[idx]);
+                        }
+
+                        let columnsToSkipFromEnd = 0;
+                        let numSegmentsInRemainingWidth = Math.floor(remainingWidth / this.#segmentWidth);
+
+                        if (numSegmentsInRemainingWidth === 0) {
+                            let numColumnsInRemainingWidth = Math.floor(remainingWidth / this.#ledWidth);
+                            columnsToSkipFromEnd = this.#numColumnsInSegment - numColumnsInRemainingWidth;
+                        }
+
+                        this.#draw5by7matrix(startX, mask, columnsToSkipFromStart, columnsToSkipFromEnd);
+
+                        // The 'this.#init.padding' is for the space between the segments.
+                        startX += (this.#segmentWidth + this.#init.padding) - (columnsToSkipFromStart * this.#ledWidth);
+                        columnsToSkipFromStart = 0;
+                    }
+
+                    // If there are unfilled space in the given UI real-estate
+                    // and the skeleton should be displayed.
+
+                    if (this.#init.showSkeleton === true) {
+                        let remainingWidth = this.#init.displayAreaWidth - startX + this.#init.canvasX;
+
+                        if (remainingWidth > 0) {
+                            const charToAdd = ' ';
+                            const mask = this.#getAsciiCharMap(' ');
+                            const numSegments = Math.ceil(remainingWidth / (this.#segmentWidth + this.#init.padding));
+
+                            for (let idx = 0; idx < numSegments; idx++) {
+                                let columnsToSkipFromEnd = 0;
+                                let numSegmentsInRemainingWidth = Math.floor(remainingWidth / (this.#segmentWidth + this.#init.padding));
+
+                                if (numSegmentsInRemainingWidth === 0) {
+                                    let numColumnsInRemainingWidth = Math.floor(remainingWidth / this.#ledWidth);
+                                    columnsToSkipFromEnd = this.#numColumnsInSegment - numColumnsInRemainingWidth;
+                                }
+                                
+                                this.#draw5by7matrix(startX, mask, 0, columnsToSkipFromEnd);
+                                startX += (this.#segmentWidth + this.#init.padding);
+                                remainingWidth = this.#init.displayAreaWidth - startX + this.#init.canvasX;
+                            }
+                        }
+                    }
+
+                    this.#calculateColumnsToSkip(symbols);
+                    return this.#init;
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+        }
+
+        /*
+         Sample function that demonstrates how to draw clocks using the 5x7 matrix display class
+         The clock can contain a data in long or short format, or no date at all.
+        */
+        class FiveBySevenMatrixClock {
+            static #DATE_SHORT = 'shortFormat';
+            static #DATE_LONG = 'longFormat';
+
+            #matrix;
+            #lastSec;
+            #showTime;
+            #showDateFormat;
+
+            constructor(json) {
+                this.#matrix = new FiveBySevenMatrix(json);
+                this.#lastSec = -1;
+                this.#showDateFormat = 'no';
+
+                if (json.hasOwnProperty('showTime') === true && json.showTime === true) {
+                    this.#showTime = true;
+                } else {
+                    this.#showTime = false;
+                }
+
+                if (json.hasOwnProperty('showDate') === true) {
+                    if (json.showDate === FiveBySevenMatrixClock.#DATE_SHORT || json.showDate === FiveBySevenMatrixClock.#DATE_LONG) {
+                        this.#showDateFormat = json.showDate;
+                    }
+                }
+            }
+
+            /*
+             Public method to display the current date and time
+            */
+            displayTime() {
+                const today = new Date();
+                const second = today.getSeconds();
+
+                if (second !== this.#lastSec) {
+                    this.#lastSec = second;
+                    return this.#matrix.drawSymbols(this.#getTimeToDisplay());
+                }
+
+                return null;
+            }
+
+            /*
+             Private method that formats the 5x7 date and time to be displayed
+            */
+            #getTimeToDisplay() {
+                const d = new Date();
+                let displayString = '';
+
+                if (this.#showDateFormat === FiveBySevenMatrixClock.#DATE_SHORT) {
+                    // 2025/08/31
+
+                    const year = d.getFullYear().toString();
+                    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+                    const day = d.getDate().toString().padStart(2, '0');
+
+                    displayString = `${year}/${month}/${day}`;
+                } else if (this.#showDateFormat === FiveBySevenMatrixClock.#DATE_LONG) {
+                    // August 31, 2025
+
+                    const monthName = [
+                        "January", "February", "March", "April", "May", "June", "July",
+                        "August", "September", "October", "November", "December"
+                    ];
+
+                    const year = d.getFullYear();
+                    const month = monthName[d.getMonth()];
+                    const day = d.getDate().toString().padStart(2, '0');
+
+                    displayString = `${month} ${day}, ${year}`;
+                }
+
+                if (displayString.length > 0) {
+                    displayString += ' - ';
+                }
+
+                const second = d.getSeconds().toString().padStart(2, '0');
+                const hour = d.getHours().toString().padStart(2, '0');
+                const minute = d.getMinutes().toString().padStart(2, '0');
+                const colonBlink = (second % 2) ? true : false;
+
+                if (colonBlink === true) {
+                    displayString += `${hour}:${minute}:${second}`;
+                } else {
+                    displayString += `${hour} ${minute} ${second}`;
+                }
+
+                return displayString;
+            }
+        }
+
+        /*
+         Just a helper class for simple data validation other other primitive functions
+        */
+        class Helper {
+            static isValidNumber(param) {
+                if (typeof param === 'number' && !isNaN(param)) {
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+
+            static isAsciiCharacter(char) {
+                if (typeof char === 'string') {
+                    const code = char.charCodeAt(0);
+                    return code >= 0 && code <= 127;
+                }
+
+                return false;
+            }
+
+            static containsOnlyAscii(str) {
+                for (let i = 0; i < str.length; i++) {
+                    const code = str.charCodeAt(i);
+                    if (code < 0 || code > 127) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            static hasDecimal(num) {
+                return !Number.isInteger(num);
+            }
+
+            // https://seblee.me/2011/02/html5-canvas-sprite-optimisation/
+            static round(num) {
+                return ~~(num + 0.5);
+            }
+
+            static isNumber(param) {
+                if (typeof param === 'number' && !isNaN(param)) {
+                    return true;
+                } else {
+                    return false;
+                }
+            }
+
+            static clearRect(x, y, width, height, color) {
+                if (color === undefined) {
+                    ctx.clearRect(x, y, width, height);
+                } else {
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x, y, width, height);
+                }
+            }
+
+            static pushPoint(points, x, y) {
+                const newObject = { x: x, y: y };
+                points.push(newObject);
+            }
+
+            static drawDot(x, y, radius, color) {
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = color;
+                ctx.fill();
+            }
+
+            static drawDots(points, radius, color) {
+                ctx.beginPath();
+
+                for (let i = 0; i < points.length; i++) {
+                    drawDot(points[i].x, points[i].y, radius, color);
+                }
+
+                ctx.stroke();
+            }
+        }
+
+        /*
+         This function demonstrates the current capabilities of the 5x7 class.
+        */
+        function CreateSample5x7() {
+            // https://www.w3schools.com/tags/ref_colornames.asp
+
+            const nonAsciiSymbols = [
+                FiveBySevenMatrixSymbols.ARROWUPTHICK, ' ',
+                FiveBySevenMatrixSymbols.ARROWDOWNTHICK, ' ',
+                FiveBySevenMatrixSymbols.ARROWUPTHIN, ' ',
+                FiveBySevenMatrixSymbols.ARROWDOWNTHIN, ' ',
+                FiveBySevenMatrixSymbols.ARROWUPLEFT, ' ',
+                FiveBySevenMatrixSymbols.ARROWUPRIGHT, ' ',
+                FiveBySevenMatrixSymbols.ARROWDOWNLEFT, ' ',
+                FiveBySevenMatrixSymbols.ARROWDOWNRIGHT, ' ',
+                FiveBySevenMatrixSymbols.POUND, ' ',
+                FiveBySevenMatrixSymbols.YEN, ' ',
+                FiveBySevenMatrixSymbols.EURO, ' ',
+                FiveBySevenMatrixSymbols.DEGREE, ' ',
+                FiveBySevenMatrixSymbols.SPLAT, ' ',
+                FiveBySevenMatrixSymbols.AIRPLANEUP, ' ',
+                FiveBySevenMatrixSymbols.AIRPLANEDOWN
+            ];
+
+            const asciiSymbols1 = [
+                ' ', '!', '"', '#', '$', '%', '&', '/', '(', ')',
+                '*', '+', ',', '-', '.', '/', '0', '1', '2', '3',
+                '4', '5', '6', '7', '8', '9', ':', ';', '<', '=',
+                '>', '?', '@', 'A', 'B', 'C', 'D', 'E', 'F', 'G',
+                'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q',
+                'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '[',
+                '\\', ']', '^', '_', '`', 'a', 'b', 'c', 'd', 'e',
+                'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o',
+                'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y',
+                'z', '{', '|', '}', '~'
+            ];
+
+            const jsonFiveBySeven = [
+                {
+                    text: 'With skeleton',
+                    canvasX: 0,
+                    canvasY: 0,
+                    displayAreaWidth: 670,
+                    diameter: 6,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'Red',
+                    colorDisabledFill: '#5C1F15',
+                    colorBackground: 'Black',
+                    showSkeleton: true
+                },
+                {
+                    text: 'Without skeleton',
+                    canvasX: 0,
+                    canvasY: 70,
+                    displayAreaWidth: 670,
+                    diameter: 6,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'GreenYellow',
+                    colorDisabledFill: '#5C1F15',
+                    colorBackground: 'Black',
+                    showSkeleton: false
+                },
+                {
+                    text: asciiSymbols1,
+                    canvasX: 0,
+                    canvasY: 140,
+                    displayAreaWidth: 670,
+                    diameter: 4,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'White',
+                    colorDisabledFill: 'Black',
+                    colorBackground: 'Black',
+                    showSkeleton: true
+                },
+                {
+                    text: nonAsciiSymbols,
+                    canvasX: 0,
+                    canvasY: 190,
+                    displayAreaWidth: 670,
+                    diameter: 4,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'Red',
+                    colorDisabledFill: 'LightGray',
+                    colorBackground: 'WhiteSmoke',
+                    showSkeleton: true
+                },
+                {
+                    text: '',
+                    canvasX: 0,
+                    canvasY: 250,
+                    displayAreaWidth: 340,
+                    diameter: 6,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'Green',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorBackground: 'White',
+                    showSkeleton: true,
+                    showTime: true
+                },
+                {
+                    text: '',
+                    canvasX: 0,
+                    canvasY: 330,
+                    displayAreaWidth: 670,
+                    diameter: 6,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'DarkBlue',
+                    colorDisabledFill: 'AliceBlue',
+                    colorBackground: 'White',
+                    showSkeleton: true,
+                    showTime: true,
+                    showDate: 'shortFormat' // 2025/08/31 - 15:32:09
+                },
+                {
+                    text: '',
+                    canvasX: 0,
+                    canvasY: 330,
+                    displayAreaWidth: 670,
+                    diameter: 6,
+                    padding: 2,
+                    columnsToSkipFromStart: 0,
+                    colorEnabledFill: 'DarkBlue',
+                    colorDisabledFill: 'AliceBlue',
+                    colorBackground: 'White',
+                    showSkeleton: true,
+                    showTime: true,
+                    showDate: 'longFormat' // August 31, 2025 - 15:32:09
+                }
+            ];
+
+            let jsonSession = [];
+
+            for (let idx = 0; idx < jsonFiveBySeven.length; idx++) {
+                const json = jsonFiveBySeven[idx];
+
+                if (showDateTime(json) === true) {
+                    const clock = new FiveBySevenMatrixClock(json);
+
+                    let newJson = clock.displayTime();
+
+                    if (newJson !== null) {
+                        jsonSession.push(newJson);
+                    }                    
+
+                } else {
+                    const matrix = new FiveBySevenMatrix(json);
+                    jsonSession.push(matrix.drawSymbols());
+                }
+            }
+
+            return JSON.stringify(jsonSession);
+        }
+
+        function showDateTime(json) {
+            if (json.hasOwnProperty('showTime') === true && json.showTime === true) {
+                return true;
+            }
+
+            if (json.hasOwnProperty('showDate') === true && (json.showDate === 'shortFormat' || json.showDate === 'longFormat')) {
+                return true;
+            }
+
+            return false;
+        }
+
+        function showMatrixSample() {
+            const FiveBySevenKey = '5x7';
+
+            let jsonStr = sessionStorage.getItem(FiveBySevenKey);
+
+            if (jsonStr !== undefined && jsonStr !== null) {
+                let jsonSession = JSON.parse(jsonStr);
+
+                // Check if 'jsonSession' exists and is an array
+                if (jsonSession != null && Array.isArray(jsonSession)) {
+                    for (let i = 0; i < jsonSession.length; i++) {
+                        if (showDateTime(jsonSession[i]) === true) {
+                            const clock = new FiveBySevenMatrixClock(jsonSession[i]);
+                            const newJson = clock.displayTime();
+
+                            if (newJson !== null) {
+                                jsonSession[i] = newJson;
+                            }
+                        } else {
+                            const matrix = new FiveBySevenMatrix(jsonSession[i]);
+                            jsonSession[i] = matrix.drawSymbols();
+                        }
+                    }
+
+                    jsonStr = JSON.stringify(jsonSession);
+                } else {
+                    jsonStr = CreateSample5x7();
+                }
+            } else {
+                jsonStr = CreateSample5x7();
+            }
+
+            sessionStorage.clear();
+            sessionStorage.setItem(FiveBySevenKey, jsonStr);
+
+            const timeoutId = setTimeout(() => { showMatrixSample(); }, 50);
+        }
+
+        /*
+         This function demonstrated how to use the 7 segment display class
+        */
+        function show7SegmentSample() {
+            const numToDraw = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+            const dimLarge = SevenSegment.getSegmentOptimalSize(40);
+            const dimMedium = SevenSegment.getSegmentOptimalSize(30);
+            const dimSmall = SevenSegment.getSegmentOptimalSize(20);
+            let canvasY = 400;
+
+            const jsonSevenSegment = [
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY,
+                    segmentWidth: dimLarge.width,
+                    segmentHeight: dimLarge.height,
+                    showSkeleton: true,
+                    padding: dimLarge.padding,
+                    colorEnabledFill: 'Red',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Crimson',
+                    colorDisabledFrame: 'LightGray',
+                    colorBackground: 'White'
+                },
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY += (dimLarge.height + dimLarge.padding),
+                    segmentWidth: dimLarge.width,
+                    segmentHeight: dimLarge.height,
+                    showSkeleton: true,
+                    padding: dimLarge.padding,
+                    colorEnabledFill: 'Red',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Crimson',
+                    colorDisabledFrame: 'WhiteSmoke',
+                    colorBackground: 'White'
+                },
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY += (dimLarge.height + dimLarge.padding),
+                    segmentWidth: dimMedium.width,
+                    segmentHeight: dimMedium.height,
+                    showSkeleton: true,
+                    padding: dimMedium.padding,
+                    colorEnabledFill: 'Indigo',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Indigo',
+                    colorDisabledFrame: 'WhiteSmoke',
+                    colorBackground: 'White'
+                },
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY += (dimMedium.height + dimMedium.padding),
+                    segmentWidth: dimMedium.width,
+                    segmentHeight: dimMedium.height,
+                    showSkeleton: true,
+                    padding: dimMedium.padding,
+                    colorEnabledFill: 'Lime',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Lime',
+                    colorDisabledFrame: 'WhiteSmoke',
+                    colorBackground: 'White'
+                },
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY += (dimMedium.height + dimMedium.padding),
+                    segmentWidth: dimSmall.width,
+                    segmentHeight: dimSmall.height,
+                    showSkeleton: true,
+                    padding: dimSmall.padding,
+                    colorEnabledFill: 'Orange',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Orange',
+                    colorDisabledFrame: 'WhiteSmoke',
+                    colorBackground: 'White'
+                },
+                {
+                    text: numToDraw,
+                    canvasX: 0,
+                    canvasY: canvasY += (dimSmall.height + dimSmall.padding),
+                    segmentWidth: dimSmall.width,
+                    segmentHeight: dimSmall.height,
+                    showSkeleton: true,
+                    padding: dimSmall.padding,
+                    colorEnabledFill: 'Blue',
+                    colorDisabledFill: 'WhiteSmoke',
+                    colorEnabledFrame: 'Blue',
+                    colorDisabledFrame: 'WhiteSmoke',
+                    colorBackground: 'White'
+                }
+            ];
+
+            for (let i = 0; i < jsonSevenSegment.length; i++) {
+                const redNumbersWithSkeleton = new SevenSegment(jsonSevenSegment[i]);
+                redNumbersWithSkeleton.draw();
+            }
+
+            const jsonSevenSegmentClock = {
+                text: '',
+                canvasX: 0,
+                canvasY: canvasY += (dimSmall.height + dimLarge.padding),
+                segmentWidth: dimLarge.width,
+                segmentHeight: dimLarge.height,
+                showSkeleton: true,
+                padding: dimLarge.padding,
+                colorEnabledFill: 'Red',
+                colorDisabledFill: 'WhiteSmoke',
+                colorEnabledFrame: 'Crimson',
+                colorDisabledFrame: 'LightGray',
+                colorBackground: 'White'
+            };
+
+            const clock = new SevenSegmentClock(jsonSevenSegmentClock);
+            clock.draw();
+
+            const timeoutId = setTimeout(() => { show7SegmentSample(); }, 1000);
+        }
+
+        function showAllSamples() {
+            showMatrixSample();
+            show7SegmentSample();
+        }
+
+        showAllSamples();
+    </script>
+</body>
+</html>
